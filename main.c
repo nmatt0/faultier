@@ -51,6 +51,8 @@ struct glitcher_configuration {
     uint32_t delay;
     uint32_t pulse;
     TriggerPullConfiguration trigger_pull_configuration;
+    uint8_t trigger_pattern[32];
+    uint32_t trigger_pattern_len;
 };
 
 struct glitcher_configuration glitcher = {
@@ -252,7 +254,11 @@ void setup_simple_glitcher()
         case TriggersType_TRIGGER_PULSE_NEGATIVE:
             trigger_pulse_negative(&program);
             break;
-        
+        case TriggersType_TRIGGER_UART:
+            // Block on PIO IRQ 4; the CPU sets it after matching the UART pattern.
+            trigger_uart(&program);
+            break;
+
         default:
             // TODO: Error
             break;
@@ -277,7 +283,10 @@ void setup_simple_glitcher()
 
     ft_pio_add_program(&program);
 
-    if(glitcher.trigger_type != TriggersType_TRIGGER_NONE) {
+    // UART trigger waits on a PIO IRQ, not an input pin, so skip pin setup
+    // (and avoid claiming EXT1, which may be the glitch output).
+    if(glitcher.trigger_type != TriggersType_TRIGGER_NONE &&
+       glitcher.trigger_type != TriggersType_TRIGGER_UART) {
         int trigger_pin = PIN_EXT1;
         switch(glitcher.trigger_source) {
             case TriggerSource_TRIGGER_IN_EXT0:
@@ -543,6 +552,9 @@ int main()
     uart_init(uart1, current_baud);
     gpio_set_function(PIN_IO_BASE+3, GPIO_FUNC_UART);
     gpio_set_function(PIN_IO_BASE+4, GPIO_FUNC_UART);
+    // Idle the aux-UART RX high so a target in reset (TX high-Z) can't inject
+    // spurious bytes that confuse the UART trigger matcher.
+    gpio_pull_up(PIN_IO_BASE+4);
 
 
     char serbuf[256];
@@ -558,6 +570,12 @@ int main()
         tud_task();
         tamarin_probe_task();
         uart_task();
+        // When the bridge CDC isn't open, uart_task() doesn't drain uart1, so a
+        // prior boot's banner would linger in the RX FIFO. Drain it here so the
+        // TRIGGER_UART matcher only ever sees a fresh, post-reset banner.
+        if(!tud_cdc_n_connected(0)) {
+            while(uart_is_readable(uart1)) { (void)uart_getc(uart1); }
+        }
         if(tud_vendor_n_available(0)) {
             if (!readin(serbuf, 4))
             {
@@ -621,6 +639,10 @@ int main()
                     glitcher.delay = gc.delay;
                     glitcher.pulse = gc.pulse;
                     glitcher.trigger_pull_configuration = gc.trigger_pull_configuration;
+                    glitcher.trigger_pattern_len = gc.trigger_pattern.size;
+                    if(glitcher.trigger_pattern_len > sizeof(glitcher.trigger_pattern))
+                        glitcher.trigger_pattern_len = sizeof(glitcher.trigger_pattern);
+                    memcpy(glitcher.trigger_pattern, gc.trigger_pattern.bytes, glitcher.trigger_pattern_len);
 
                     // ft_cls(false);
                     // pprintfxy(0, 9, "D: % 8d", glitcher.delay);
@@ -646,6 +668,9 @@ int main()
                 break;
             case Command_glitch_tag:
                 pio_clear_instruction_memory(pio0);
+                // Clear any stale UART-match flag before the SM is armed, so a
+                // leftover from a timed-out shot can't false-trigger this one.
+                pio_interrupt_clear(pio0, PIO_IRQ_UART_MATCH);
                 setup_simple_glitcher();
 
                 // Ready LED
@@ -670,9 +695,36 @@ int main()
                 // Trigger timeout. Ca. 1 second currently.
                 uint trigger_start_millis = to_ms_since_boot(get_absolute_time());
                 bool trigger_timed_out = false;
+                uint32_t uart_match_pos = 0;
+                if(glitcher.trigger_type == TriggersType_TRIGGER_UART) {
+                    // Drop bytes buffered before the target reset so the matcher
+                    // only sees this boot's message.
+                    while(uart_is_readable(uart1)) { (void)uart_getc(uart1); }
+                }
                 while(!pio_interrupt_get(pio0, PIO_IRQ_TRIGGERED) && !trigger_timed_out) {
-                    // Make sure UART bridge keeps working while glitching
-                    uart_task();
+                    if(glitcher.trigger_type == TriggersType_TRIGGER_UART) {
+                        // Byte-match the configured pattern on the aux UART (uart1).
+                        // On full match, force IRQ 4 to release the glitch SM.
+                        while(uart_is_readable(uart1)) {
+                            uint8_t b = (uint8_t)uart_getc(uart1);
+                            if(glitcher.trigger_pattern_len > 0 &&
+                               b == glitcher.trigger_pattern[uart_match_pos]) {
+                                uart_match_pos++;
+                                if(uart_match_pos >= glitcher.trigger_pattern_len) {
+                                    pio0->irq_force = (1u << PIO_IRQ_UART_MATCH);
+                                    uart_match_pos = 0;
+                                    break;
+                                }
+                            } else {
+                                // Resync: a mismatched byte may itself start the pattern.
+                                uart_match_pos = (glitcher.trigger_pattern_len > 0 &&
+                                                  b == glitcher.trigger_pattern[0]) ? 1u : 0u;
+                            }
+                        }
+                    } else {
+                        // Make sure UART bridge keeps working while glitching
+                        uart_task();
+                    }
                     if((to_ms_since_boot(get_absolute_time()) - trigger_start_millis) > 1000) {
                         trigger_timed_out = true;
                         break;

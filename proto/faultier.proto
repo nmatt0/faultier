@@ -2,7 +2,7 @@ syntax = "proto3";
 
 enum FaultierVersion {
     FAULTIER_VERSION_ZERO = 0;
-    FAULTIER_VERSION = 1;
+    FAULTIER_VERSION = 2;
 }
 
 enum Commands {
@@ -35,6 +35,7 @@ enum TriggersType {
     TRIGGER_FALLING_EDGE = 4;
     TRIGGER_PULSE_POSITIVE = 5;
     TRIGGER_PULSE_NEGATIVE = 6;
+    TRIGGER_UART = 7;
 }
 
 enum ADCSource {
@@ -84,6 +85,7 @@ message CommandConfigureGlitcher {
     TriggerSource trigger_source = 4;
     GlitchOutput glitch_output = 5;
     TriggerPullConfiguration trigger_pull_configuration = 6;
+    bytes trigger_pattern = 9;
 }
 
 message CommandConfigureADC {

@@ -1,1 +1,2 @@
 ResponseError.message max_size:50
+CommandConfigureGlitcher.trigger_pattern max_size:32

@@ -12,7 +12,7 @@
 /* Enum definitions */
 typedef enum _FaultierVersion {
     FaultierVersion_FAULTIER_VERSION_ZERO = 0,
-    FaultierVersion_FAULTIER_VERSION = 1
+    FaultierVersion_FAULTIER_VERSION = 2
 } FaultierVersion;
 
 typedef enum _Commands {
@@ -44,7 +44,8 @@ typedef enum _TriggersType {
     TriggersType_TRIGGER_RISING_EDGE = 3,
     TriggersType_TRIGGER_FALLING_EDGE = 4,
     TriggersType_TRIGGER_PULSE_POSITIVE = 5,
-    TriggersType_TRIGGER_PULSE_NEGATIVE = 6
+    TriggersType_TRIGGER_PULSE_NEGATIVE = 6,
+    TriggersType_TRIGGER_UART = 7
 } TriggersType;
 
 typedef enum _ADCSource {
@@ -101,6 +102,7 @@ typedef struct _CommandConfigureGlitcher {
     TriggerPullConfiguration trigger_pull_configuration;
     GlitchOutput power_cycle_output;
     int32_t power_cycle_length;
+    PB_BYTES_ARRAY_T(32) trigger_pattern;
 } CommandConfigureGlitcher;
 
 typedef struct _CommandConfigureADC {
@@ -188,8 +190,8 @@ extern "C" {
 #define _GlitchOutput_ARRAYSIZE ((GlitchOutput)(GlitchOutput_OUT_NONE+1))
 
 #define _TriggersType_MIN TriggersType_TRIGGER_NONE
-#define _TriggersType_MAX TriggersType_TRIGGER_PULSE_NEGATIVE
-#define _TriggersType_ARRAYSIZE ((TriggersType)(TriggersType_TRIGGER_PULSE_NEGATIVE+1))
+#define _TriggersType_MAX TriggersType_TRIGGER_UART
+#define _TriggersType_ARRAYSIZE ((TriggersType)(TriggersType_TRIGGER_UART+1))
 
 #define _ADCSource_MIN ADCSource_ADC_CROWBAR
 #define _ADCSource_MAX ADCSource_ADC_EXT1
@@ -239,7 +241,7 @@ extern "C" {
 #define CommandCapture_init_default              {0}
 #define CommandGlitch_init_default               {0}
 #define CommandSWDCheck_init_default             {_SWDCheckFunction_MIN}
-#define CommandConfigureGlitcher_init_default    {_TriggersType_MIN, 0, 0, _TriggerSource_MIN, _GlitchOutput_MIN, _TriggerPullConfiguration_MIN, _GlitchOutput_MIN, 0}
+#define CommandConfigureGlitcher_init_default    {_TriggersType_MIN, 0, 0, _TriggerSource_MIN, _GlitchOutput_MIN, _TriggerPullConfiguration_MIN, _GlitchOutput_MIN, 0, {0, {0}}}
 #define CommandConfigureADC_init_default         {_ADCSource_MIN, 0}
 #define CommandReadADC_init_default              {0}
 #define Command_init_default                     {0, {CommandHello_init_default}}
@@ -256,7 +258,7 @@ extern "C" {
 #define CommandCapture_init_zero                 {0}
 #define CommandGlitch_init_zero                  {0}
 #define CommandSWDCheck_init_zero                {_SWDCheckFunction_MIN}
-#define CommandConfigureGlitcher_init_zero       {_TriggersType_MIN, 0, 0, _TriggerSource_MIN, _GlitchOutput_MIN, _TriggerPullConfiguration_MIN, _GlitchOutput_MIN, 0}
+#define CommandConfigureGlitcher_init_zero       {_TriggersType_MIN, 0, 0, _TriggerSource_MIN, _GlitchOutput_MIN, _TriggerPullConfiguration_MIN, _GlitchOutput_MIN, 0, {0, {0}}}
 #define CommandConfigureADC_init_zero            {_ADCSource_MIN, 0}
 #define CommandReadADC_init_zero                 {0}
 #define Command_init_zero                        {0, {CommandHello_init_zero}}
@@ -280,6 +282,7 @@ extern "C" {
 #define CommandConfigureGlitcher_trigger_pull_configuration_tag 6
 #define CommandConfigureGlitcher_power_cycle_output_tag 7
 #define CommandConfigureGlitcher_power_cycle_length_tag 8
+#define CommandConfigureGlitcher_trigger_pattern_tag 9
 #define CommandConfigureADC_source_tag           1
 #define CommandConfigureADC_sample_count_tag     2
 #define Command_hello_tag                        1
@@ -335,7 +338,8 @@ X(a, STATIC,   SINGULAR, UENUM,    trigger_source,    4) \
 X(a, STATIC,   SINGULAR, UENUM,    glitch_output,     5) \
 X(a, STATIC,   SINGULAR, UENUM,    trigger_pull_configuration,   6) \
 X(a, STATIC,   SINGULAR, UENUM,    power_cycle_output,   7) \
-X(a, STATIC,   SINGULAR, INT32,    power_cycle_length,   8)
+X(a, STATIC,   SINGULAR, INT32,    power_cycle_length,   8) \
+X(a, STATIC,   SINGULAR, BYTES,    trigger_pattern,   9)
 #define CommandConfigureGlitcher_CALLBACK NULL
 #define CommandConfigureGlitcher_DEFAULT NULL
 
@@ -462,12 +466,12 @@ extern const pb_msgdesc_t Response_msg;
 /* Response_size depends on runtime parameters */
 #define CommandCapture_size                      0
 #define CommandConfigureADC_size                 13
-#define CommandConfigureGlitcher_size            43
+#define CommandConfigureGlitcher_size            77
 #define CommandGlitch_size                       0
 #define CommandHello_size                        0
 #define CommandReadADC_size                      0
 #define CommandSWDCheck_size                     2
-#define Command_size                             45
+#define Command_size                             79
 #define FAULTIER_PB_H_MAX_SIZE                   ResponseError_size
 #define ResponseError_size                       51
 #define ResponseHello_size                       2

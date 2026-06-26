@@ -36,6 +36,8 @@
 
 #define PIO_IRQ_TRIGGERED 0
 #define PIO_IRQ_GLITCHED 1
+// CPU->SM handshake flag for the UART trigger (trigger_uart() waits on it).
+#define PIO_IRQ_UART_MATCH 4
 
 struct faultier_configuration {
     void (*trigger_generator)(void*);
